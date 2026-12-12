@@ -262,12 +262,43 @@ def load_state():
 
 
 def get_focused_conv(state, now_wall):
-    """Strictly follow only the currently focused conversation; background conversations never steal lighting."""
+    """
+    Pick the conversation to display:
+      1. If `focusedConversationId` is actively running or has an active timer -> always show it.
+      2. If `focusedConversationId` has been idle (`done`, no active timers) for >3s, and another
+         conversation is actively running or waiting on a timer -> show that active conversation
+         (so clicking over to a running conversation in the sidebar displays its status & timer!).
+      3. When all conversations are idle -> show default GEMINI typing + purple breathing lightbar.
+    """
     convs = state.get("conversations")
     if isinstance(convs, dict) and convs:
         fid = state.get("focusedConversationId")
         if fid and fid in convs:
-            return fid, convs[fid]
+            fc = convs[fid]
+            fc_active_timers = [t for t in fc.get("timers", []) if float(t.get("fire_at", 0)) > now_wall]
+            fc_busy = (fc.get("scene", "done") != "done") or bool(fc_active_timers)
+            if fc_busy:
+                return fid, fc
+
+            # Focused conversation is idle -> check if another conversation is actively running or has a timer
+            if (now_wall - float(fc.get("updated_at", 0))) > 3.0:
+                best_other = None
+                best_score = None
+                for cid, cdata in convs.items():
+                    if cid == fid:
+                        continue
+                    ctimers = [t for t in cdata.get("timers", []) if float(t.get("fire_at", 0)) > now_wall]
+                    is_running = cdata.get("scene", "done") != "done"
+                    if is_running or ctimers:
+                        soonest = min((float(t["fire_at"]) for t in ctimers), default=float("inf"))
+                        score = (0 if is_running else 1, soonest, -float(cdata.get("updated_at", 0)))
+                        if best_score is None or score < best_score:
+                            best_score = score
+                            best_other = (cid, cdata)
+                if best_other is not None:
+                    return best_other
+            return fid, fc
+
         latest_id = max(convs.keys(), key=lambda k: float(convs[k].get("updated_at", 0)))
         return latest_id, convs[latest_id]
     return "default", {"scene": state.get("scene", "done"), "timers": state.get("timers", [])}
@@ -426,8 +457,8 @@ def main():
                 kb = open_ite(0x600B)
                 last_perkey_assert = 0.0
             if kb is not None:
-                # Re-assert 0x33 per-key mode every 2s so keyboard sleep/OEM app never resets it to static red
-                if (now_mono - last_perkey_assert) >= 2.0:
+                # Re-assert 0x33 per-key mode every 0.5s so OEM app / keyboard wake never flashes static red
+                if (now_mono - last_perkey_assert) >= 0.5:
                     if kb_enter_perkey(kb, 46):
                         last_perkey_assert = now_mono
                     else:
