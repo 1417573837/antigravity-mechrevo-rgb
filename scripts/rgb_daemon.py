@@ -307,7 +307,7 @@ def get_focused_conv(state, now_wall):
 def draw_word_cycle(grid, word, color, elapsed):
     """
     Typing loop:
-      - 3.0s per letter individually (previous turns off as next lights up)
+      - 1.0s per letter individually (previous turns off as next lights up)
       - 1.0s all off
       - 5.0s all letters lit together
       - 1.0s all off -> repeat
@@ -316,7 +316,7 @@ def draw_word_cycle(grid, word, color, elapsed):
     if not chars:
         return
     n = len(chars)
-    per_letter = 3.0
+    per_letter = 1.0
     type_dur = n * per_letter
     gap1_dur = 1.0
     hold_dur = 5.0
@@ -513,12 +513,12 @@ def run_foreground_test(duration=12.0):
             fc = (255, 255, 255) if i % 2 == 0 else (0, 240, 255)
             for c in BAR_COLS:
                 grid[BAR_ROW][c] = fc
-            draw_word_cycle(grid, "GEMINI", (0, 235, 255), 20.0)
+            draw_word_cycle(grid, "GEMINI", (0, 235, 255), 8.0)
             kb_write_matrix(kb, grid)
             time.sleep(0.12)
 
         grid = [[BG_COLOR for _ in range(21)] for _ in range(6)]
-        draw_word_cycle(grid, "GEMINI", (0, 235, 255), 20.0)
+        draw_word_cycle(grid, "GEMINI", (0, 235, 255), 8.0)
         kb_write_matrix(kb, grid)
     finally:
         if kb:
