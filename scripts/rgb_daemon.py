@@ -261,17 +261,46 @@ def load_state():
         return {"focusedConversationId": "default", "conversations": {}}
 
 
-def get_focused_conv(state):
-    """Extract only the currently focused conversation's state & timers."""
+def get_focused_conv(state, now_wall):
+    """
+    Pick the conversation to display:
+      1. Prefer `focusedConversationId` if it is actively running or has an active timer.
+      2. If the focused conversation is idle (`done` with no active timer), fall back to
+         another conversation that is actively running or has the soonest active timer
+         (so clicking over to a running/waiting conversation in the sidebar shows its status!).
+      3. Otherwise show the focused conversation's idle (`done`) state.
+    """
     convs = state.get("conversations")
     if isinstance(convs, dict) and convs:
         fid = state.get("focusedConversationId")
         if fid and fid in convs:
-            return fid, convs[fid]
-        # Fallback to most recently updated conversation
+            fc = convs[fid]
+            fc_active_timers = [t for t in fc.get("timers", []) if float(t.get("fire_at", 0)) > now_wall]
+            fc_busy = (fc.get("scene", "done") != "done") or bool(fc_active_timers)
+            if fc_busy:
+                return fid, fc
+
+            # Focused conversation is completely idle -> check if any other conversation is running or waiting on a timer
+            best_other = None
+            best_score = None
+            for cid, cdata in convs.items():
+                if cid == fid:
+                    continue
+                ctimers = [t for t in cdata.get("timers", []) if float(t.get("fire_at", 0)) > now_wall]
+                is_running = cdata.get("scene", "done") != "done"
+                if is_running or ctimers:
+                    # Prefer actively running (tier 0) over waiting timer (tier 1), then most recent / soonest
+                    soonest = min((float(t["fire_at"]) for t in ctimers), default=float("inf"))
+                    score = (0 if is_running else 1, soonest, -float(cdata.get("updated_at", 0)))
+                    if best_score is None or score < best_score:
+                        best_score = score
+                        best_other = (cid, cdata)
+            if best_other is not None:
+                return best_other
+            return fid, fc
+
         latest_id = max(convs.keys(), key=lambda k: float(convs[k].get("updated_at", 0)))
         return latest_id, convs[latest_id]
-    # Legacy flat state fallback
     return "default", {"scene": state.get("scene", "done"), "timers": state.get("timers", [])}
 
 
@@ -367,6 +396,7 @@ def main():
     last_display_key = None
     last_bar_cfg = None
     scene_start_time = time.monotonic()
+    last_perkey_assert = 0.0
     last_flash_fire_at = 0.0
     flash_until = 0.0
 
@@ -379,7 +409,7 @@ def main():
             if state.get("stop_daemon"):
                 break
 
-            conv_id, conv = get_focused_conv(state)
+            conv_id, conv = get_focused_conv(state, now_wall)
             raw_timers = conv.get("timers", [])
             active_timers = [t for t in raw_timers if float(t.get("fire_at", 0)) > now_wall]
             soonest_timer = min(active_timers, key=lambda t: float(t["fire_at"])) if active_timers else None
@@ -398,6 +428,7 @@ def main():
             if display_key != last_display_key:
                 last_display_key = display_key
                 scene_start_time = now_mono
+                last_perkey_assert = 0.0  # Re-assert per-key mode on scene switch
 
             bar_cfg = cfg["bar"]
             if bar_cfg != last_bar_cfg:
@@ -422,8 +453,15 @@ def main():
 
             if kb is None:
                 kb = open_ite(0x600B)
-                if kb:
-                    kb_enter_perkey(kb, 46)
+                last_perkey_assert = 0.0
+            if kb is not None:
+                # Re-assert 0x33 per-key mode every 2s so keyboard sleep/OEM app never resets it to static red
+                if (now_mono - last_perkey_assert) >= 2.0:
+                    if kb_enter_perkey(kb, 46):
+                        last_perkey_assert = now_mono
+                    else:
+                        kernel32.CloseHandle(kb)
+                        kb = None
             if kb is not None:
                 if not kb_write_matrix(kb, grid):
                     kernel32.CloseHandle(kb)

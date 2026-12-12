@@ -74,7 +74,7 @@ def save_state(state):
 
 def read_stdin_json():
     try:
-        raw = sys.stdin.read().strip()
+        raw = sys.stdin.buffer.read().decode("utf-8", errors="replace").strip()
         if raw:
             return json.loads(raw)
     except Exception:
