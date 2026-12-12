@@ -20,6 +20,10 @@ from ctypes import wintypes
 setupapi = ctypes.WinDLL("setupapi", use_last_error=True)
 hid = ctypes.WinDLL("hid", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 DIGCF_PRESENT = 0x02
 DIGCF_DEVICEINTERFACE = 0x10
@@ -261,47 +265,82 @@ def load_state():
         return {"focusedConversationId": "default", "conversations": {}}
 
 
-def get_focused_conv(state, now_wall):
+def get_antigravity_window_title():
+    """Return the top-most visible Antigravity window title via Win32 user32/kernel32."""
+    found = []
+
+    def enum_cb(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        pid = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        hproc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+        if not hproc:
+            return True
+        try:
+            exe_buf = ctypes.create_unicode_buffer(260)
+            size = wintypes.DWORD(260)
+            if kernel32.QueryFullProcessImageNameW(hproc, 0, exe_buf, ctypes.byref(size)):
+                if os.path.basename(exe_buf.value).lower() == "antigravity.exe":
+                    title_buf = ctypes.create_unicode_buffer(length + 1)
+                    user32.GetWindowTextW(hwnd, title_buf, length + 1)
+                    title = title_buf.value.strip()
+                    if title:
+                        found.append(title)
+                        return False
+        finally:
+            kernel32.CloseHandle(hproc)
+        return True
+
+    try:
+        user32.EnumWindows(WNDENUMPROC(enum_cb), 0)
+    except Exception:
+        pass
+    return found[0] if found else ""
+
+
+def get_focused_conv(state, active_win_title):
     """
-    Pick the conversation to display:
-      1. If `focusedConversationId` is actively running or has an active timer -> always show it.
-      2. If `focusedConversationId` has been idle (`done`, no active timers) for >3s, and another
-         conversation is actively running or waiting on a timer -> show that active conversation
-         (so clicking over to a running conversation in the sidebar displays its status & timer!).
-      3. When all conversations are idle -> show default GEMINI typing + purple breathing lightbar.
+    Strictly follow the conversation currently selected in the Antigravity window:
+      1. Match `active_win_title` against recorded `windowTitle` of known conversations.
+      2. If `active_win_title` is present and clearly belongs to a different/new conversation
+         not matching the last focused conversation -> show default idle (`done` = GEMINI typing).
+      3. Otherwise follow `focusedConversationId`.
     """
     convs = state.get("conversations")
-    if isinstance(convs, dict) and convs:
+    if not isinstance(convs, dict) or not convs:
+        return "default", {"scene": state.get("scene", "done"), "timers": state.get("timers", [])}
+
+    if active_win_title:
+        tl = active_win_title.lower()
+        # 1. Exact or prefix/substring match against any known conversation's windowTitle
+        best_match = None
+        for cid, cdata in convs.items():
+            wt = (cdata.get("windowTitle") or "").strip()
+            if not wt:
+                continue
+            wtl = wt.lower()
+            if tl == wtl or tl.startswith(wtl) or wtl.startswith(tl):
+                if best_match is None or float(cdata.get("updated_at", 0)) > float(best_match[1].get("updated_at", 0)):
+                    best_match = (cid, cdata)
+        if best_match is not None:
+            return best_match
+
+        # 2. User clicked into a new/untracked conversation (title differs from focused conversation's bound title)
         fid = state.get("focusedConversationId")
         if fid and fid in convs:
-            fc = convs[fid]
-            fc_active_timers = [t for t in fc.get("timers", []) if float(t.get("fire_at", 0)) > now_wall]
-            fc_busy = (fc.get("scene", "done") != "done") or bool(fc_active_timers)
-            if fc_busy:
-                return fid, fc
+            fwt = (convs[fid].get("windowTitle") or "").strip().lower()
+            if tl in ("antigravity", "new conversation") or (fwt and tl != fwt):
+                return f"window:{active_win_title}", {"scene": "done", "timers": []}
 
-            # Focused conversation is idle -> check if another conversation is actively running or has a timer
-            if (now_wall - float(fc.get("updated_at", 0))) > 3.0:
-                best_other = None
-                best_score = None
-                for cid, cdata in convs.items():
-                    if cid == fid:
-                        continue
-                    ctimers = [t for t in cdata.get("timers", []) if float(t.get("fire_at", 0)) > now_wall]
-                    is_running = cdata.get("scene", "done") != "done"
-                    if is_running or ctimers:
-                        soonest = min((float(t["fire_at"]) for t in ctimers), default=float("inf"))
-                        score = (0 if is_running else 1, soonest, -float(cdata.get("updated_at", 0)))
-                        if best_score is None or score < best_score:
-                            best_score = score
-                            best_other = (cid, cdata)
-                if best_other is not None:
-                    return best_other
-            return fid, fc
-
-        latest_id = max(convs.keys(), key=lambda k: float(convs[k].get("updated_at", 0)))
-        return latest_id, convs[latest_id]
-    return "default", {"scene": state.get("scene", "done"), "timers": state.get("timers", [])}
+    fid = state.get("focusedConversationId")
+    if fid and fid in convs:
+        return fid, convs[fid]
+    latest_id = max(convs.keys(), key=lambda k: float(convs[k].get("updated_at", 0)))
+    return latest_id, convs[latest_id]
 
 
 def draw_word_cycle(grid, word, color, elapsed):
@@ -399,6 +438,8 @@ def main():
     last_bar_cfg = None
     scene_start_time = time.monotonic()
     last_perkey_assert = 0.0
+    last_title_poll = 0.0
+    active_win_title = ""
     last_flash_fire_at = 0.0
     flash_until = 0.0
 
@@ -411,7 +452,12 @@ def main():
             if state.get("stop_daemon"):
                 break
 
-            conv_id, conv = get_focused_conv(state, now_wall)
+            # Poll active Antigravity window title every 0.25s so sidebar clicks switch lighting live!
+            if (now_mono - last_title_poll) >= 0.25:
+                active_win_title = get_antigravity_window_title()
+                last_title_poll = now_mono
+
+            conv_id, conv = get_focused_conv(state, active_win_title)
             raw_timers = conv.get("timers", [])
             active_timers = [t for t in raw_timers if float(t.get("fire_at", 0)) > now_wall]
             soonest_timer = min(active_timers, key=lambda t: float(t["fire_at"])) if active_timers else None

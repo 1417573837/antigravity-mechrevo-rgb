@@ -13,12 +13,55 @@ import os
 import subprocess
 import sys
 import time
+from ctypes import wintypes
 
 STATE_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "AntigravityMechrevoRGB")
 STATE_FILE = os.path.join(STATE_DIR, "state.json")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DAEMON_SCRIPT = os.path.join(SCRIPT_DIR, "rgb_daemon.py")
 MUTEX_NAME = "Local\\AntigravityMechrevoRGBDaemonMutex"
+
+
+def get_antigravity_window_title():
+    """Return the top-most visible Antigravity window title via Win32 user32/kernel32."""
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    found = []
+
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def enum_cb(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        pid = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        hproc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+        if not hproc:
+            return True
+        try:
+            exe_buf = ctypes.create_unicode_buffer(260)
+            size = wintypes.DWORD(260)
+            if kernel32.QueryFullProcessImageNameW(hproc, 0, exe_buf, ctypes.byref(size)):
+                if os.path.basename(exe_buf.value).lower() == "antigravity.exe":
+                    title_buf = ctypes.create_unicode_buffer(length + 1)
+                    user32.GetWindowTextW(hwnd, title_buf, length + 1)
+                    title = title_buf.value.strip()
+                    if title:
+                        found.append(title)
+                        return False  # Top-most Antigravity window found
+        finally:
+            kernel32.CloseHandle(hproc)
+        return True
+
+    try:
+        user32.EnumWindows(WNDENUMPROC(enum_cb), 0)
+    except Exception:
+        pass
+    return found[0] if found else ""
 
 
 def is_daemon_running():
@@ -131,6 +174,10 @@ def main():
     )
     if should_focus:
         state["focusedConversationId"] = conv_id
+        # Bind the current Antigravity window title to this conversation so sidebar clicks match it later
+        win_title = get_antigravity_window_title()
+        if win_title and win_title.lower() not in ("antigravity", "new conversation"):
+            conv["windowTitle"] = win_title
 
     if user_input:
         conv["lastUserInput"] = user_input
