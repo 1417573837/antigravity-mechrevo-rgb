@@ -41,13 +41,14 @@ def sync_conversation_titles(convs):
             },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=0.6) as resp:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=0.6) as resp:
             data = json.loads(resp.read().decode("utf-8", errors="replace"))
         for item in data.get("conversations", []):
             cid = item.get("id") or item.get("conversationId")
             title = (
-                item.get("title")
-                or (item.get("state") or {}).get("summary")
+                (item.get("annotations") or {}).get("title")
+                or item.get("title")
                 or (item.get("metadata") or {}).get("title")
                 or ""
             ).strip()
