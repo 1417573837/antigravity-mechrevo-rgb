@@ -181,6 +181,12 @@ def main():
         save_state(state)
         return
 
+    if cmd == "sync_titles":
+        convs = state.setdefault("conversations", {})
+        sync_conversation_titles(convs)
+        save_state(state)
+        return
+
     convs = state.setdefault("conversations", {})
     # Prune stale conversations older than 24h (except focused)
     fid = state.get("focusedConversationId")
@@ -208,14 +214,24 @@ def main():
         or (cmd == "session_start")
         or (bool(user_input) and user_input != prev_input)
     )
+    win_title = get_antigravity_window_title()
+    valid_title = bool(win_title and win_title.lower() not in ("antigravity", "new conversation"))
+
     if should_focus:
         state["focusedConversationId"] = conv_id
-        # Bind the current Antigravity window title to this conversation so sidebar clicks match it later
-        win_title = get_antigravity_window_title()
-        if win_title and win_title.lower() not in ("antigravity", "new conversation"):
+        if valid_title:
+            conv["windowTitle"] = win_title
+    elif not conv.get("windowTitle") and valid_title:
+        # Auto-bind if this active conversation has no title yet and the current window title isn't claimed by another conv
+        claimed = {
+            (c.get("windowTitle") or "").strip().lower()
+            for cid, c in convs.items()
+            if cid != conv_id and c.get("windowTitle")
+        }
+        if win_title.lower() not in claimed:
             conv["windowTitle"] = win_title
 
-    # Also backfill titles for any existing/older conversations (e.g. ones already running with timers)
+    # Also backfill titles via ConversationService if env vars happen to be present
     if any(not c.get("windowTitle") for c in convs.values()):
         sync_conversation_titles(convs)
 
