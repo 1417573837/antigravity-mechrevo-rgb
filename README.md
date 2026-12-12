@@ -23,7 +23,9 @@
 | :--- | :--- | :--- |
 | 开启对话（`SessionStart`） | `GEMINI`（霓虹青） | 宝石紫呼吸 |
 | AI 思考中（`PreInvocation`） | `THINK`（Obsidian 亮紫） | 霓虹紫弹跳 |
-| 执行终端命令（`run_command`） | `CMD`（赛博青） | 赛博青跑马灯 |
+| 执行命令 / 工作流 / Colab 代码（`run_command` / `run_workflow` / `run_colab_*`） | `RUN`（赛博青） | 赛博青跑马灯 |
+| 读取文件 / 检索资源（`read_file` / `read_resource`） | `READ`（天青蓝） | 天青蓝呼吸 |
+| 派发 / 协同子 Agent（`invoke_subagent` / `send_message` / `swarm`） | `AGENT`（品红紫） | 品红紫波浪 |
 | 写/改代码（`edit_file` / `write_file`） | `CODE`（翡翠绿） | 翡翠绿波浪 |
 | 联网搜索 / 浏览器（`search_web` / `browser`） | `WEB`（星光靛蓝） | 靛蓝扫描 |
 | 等待 Timer 唤醒（有活跃定时器） | `WAIT`（琥珀金）+ 顶排 20 键进度条 | 宝石紫慢呼吸 |

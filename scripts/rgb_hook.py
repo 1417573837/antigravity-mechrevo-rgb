@@ -257,8 +257,20 @@ def main():
                 except (ValueError, TypeError):
                     pass
             conv["scene"] = "waiting_timer"
-        elif tname == "run_command":
-            conv["scene"] = "command"
+        elif tname in ("run_command", "run_workflow"):
+            conv["scene"] = "run"
+        elif tname == "call_mcp_tool":
+            mcp_tool = str(targs.get("ToolName") or targs.get("toolName") or "").lower()
+            if any(k in mcp_tool for k in ("run_", "exec", "install_")):
+                conv["scene"] = "run"
+            elif any(k in mcp_tool for k in ("read_", "get_", "list_", "inspect_")):
+                conv["scene"] = "read"
+            else:
+                conv["scene"] = "tool_other"
+        elif tname in ("read_file", "read_resource", "list_resources"):
+            conv["scene"] = "read"
+        elif tname in ("invoke_subagent", "send_message", "manage_subagents", "define_subagent", "swarm"):
+            conv["scene"] = "agent"
         elif tname in ("edit_file", "write_file"):
             conv["scene"] = "coding"
         elif tname == "search_web" or tname.startswith("browser"):
