@@ -276,41 +276,43 @@ def get_focused_conv(state, now_wall):
 def draw_word_cycle(grid, word, color, elapsed):
     """
     Typing loop:
-      - 1.0s per letter sequentially (cumulative lit)
+      - 3.0s per letter individually (previous turns off as next lights up)
+      - 1.0s all off
       - 5.0s all letters lit together
-      - 1.0s rest (dark)
+      - 1.0s all off -> repeat
     """
     chars = [ch for ch in word.upper() if ch in KEYMAP]
     if not chars:
         return
     n = len(chars)
-    type_dur = n * 1.0
+    per_letter = 3.0
+    type_dur = n * per_letter
+    gap1_dur = 1.0
     hold_dur = 5.0
-    rest_dur = 1.0
-    cycle_len = type_dur + hold_dur + rest_dur
+    gap2_dur = 1.0
+    cycle_len = type_dur + gap1_dur + hold_dur + gap2_dur
     t = elapsed % cycle_len
 
-    if t >= type_dur + hold_dur:
-        return
-
     if t < type_dur:
-        idx = int(t)
-        sub_t = t - idx
-        for i in range(idx):
-            r, c = KEYMAP[chars[i]]
-            grid[r][c] = color
+        # Individual letter phase: only current letter is lit for 3.0s
+        idx = int(t // per_letter)
+        sub_t = t - idx * per_letter
         cur_r, cur_c = KEYMAP[chars[idx]]
-        is_repeat = chars[idx] in chars[:idx]
-        if is_repeat and sub_t < 0.12:
-            grid[cur_r][cur_c] = BG_COLOR
-        elif sub_t < 0.28:
-            grid[cur_r][cur_c] = lerp_rgb(color, (255, 255, 255), 0.7)
+        if sub_t < 0.22:
+            grid[cur_r][cur_c] = lerp_rgb(color, (255, 255, 255), 0.65)
         else:
             grid[cur_r][cur_c] = color
-    else:
+    elif t < type_dur + gap1_dur:
+        # 1.0s pause after finishing all letters
+        return
+    elif t < type_dur + gap1_dur + hold_dur:
+        # 5.0s all letters lit together
         for ch in chars:
             r, c = KEYMAP[ch]
             grid[r][c] = color
+    else:
+        # 1.0s rest before next cycle
+        return
 
 
 def draw_timer_bar(grid, timer, now):
@@ -480,12 +482,12 @@ def run_foreground_test(duration=12.0):
             fc = (255, 255, 255) if i % 2 == 0 else (0, 240, 255)
             for c in BAR_COLS:
                 grid[BAR_ROW][c] = fc
-            draw_word_cycle(grid, "DONE", (0, 245, 190), 5.0)
+            draw_word_cycle(grid, "GEMINI", (0, 235, 255), 20.0)
             kb_write_matrix(kb, grid)
             time.sleep(0.12)
 
         grid = [[BG_COLOR for _ in range(21)] for _ in range(6)]
-        draw_word_cycle(grid, "DONE", (0, 245, 190), 5.0)
+        draw_word_cycle(grid, "GEMINI", (0, 235, 255), 20.0)
         kb_write_matrix(kb, grid)
     finally:
         if kb:
