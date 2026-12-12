@@ -302,12 +302,21 @@ def get_antigravity_window_title():
     return found[0] if found else ""
 
 
+def _norm_title(t):
+    t = (t or "").strip().lower()
+    if t.endswith("..."):
+        t = t[:-3].rstrip()
+    elif t.endswith("…"):
+        t = t[:-1].rstrip()
+    return t
+
+
 def get_focused_conv(state, active_win_title):
     """
     Strictly follow the conversation currently selected in the Antigravity window:
-      1. Match `active_win_title` against recorded `windowTitle` of known conversations.
-      2. If `active_win_title` is present and clearly belongs to a different/new conversation
-         not matching the last focused conversation -> show default idle (`done` = GEMINI typing).
+      1. Match `active_win_title` against recorded `windowTitle` of known conversations
+         (handles truncated titles ending in '...').
+      2. If `active_win_title` clearly belongs to a different/new conversation -> show default GEMINI.
       3. Otherwise follow `focusedConversationId`.
     """
     convs = state.get("conversations")
@@ -315,25 +324,22 @@ def get_focused_conv(state, active_win_title):
         return "default", {"scene": state.get("scene", "done"), "timers": state.get("timers", [])}
 
     if active_win_title:
-        tl = active_win_title.lower()
-        # 1. Exact or prefix/substring match against any known conversation's windowTitle
+        tl = _norm_title(active_win_title)
         best_match = None
         for cid, cdata in convs.items():
-            wt = (cdata.get("windowTitle") or "").strip()
-            if not wt:
+            wtl = _norm_title(cdata.get("windowTitle"))
+            if not wtl or not tl:
                 continue
-            wtl = wt.lower()
             if tl == wtl or tl.startswith(wtl) or wtl.startswith(tl):
                 if best_match is None or float(cdata.get("updated_at", 0)) > float(best_match[1].get("updated_at", 0)):
                     best_match = (cid, cdata)
         if best_match is not None:
             return best_match
 
-        # 2. User clicked into a new/untracked conversation (title differs from focused conversation's bound title)
         fid = state.get("focusedConversationId")
         if fid and fid in convs:
-            fwt = (convs[fid].get("windowTitle") or "").strip().lower()
-            if tl in ("antigravity", "new conversation") or (fwt and tl != fwt):
+            fwt = _norm_title(convs[fid].get("windowTitle"))
+            if tl in ("antigravity", "new conversation") or (fwt and not (tl == fwt or tl.startswith(fwt) or fwt.startswith(tl))):
                 return f"window:{active_win_title}", {"scene": "done", "timers": []}
 
     fid = state.get("focusedConversationId")

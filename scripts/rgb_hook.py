@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.request
 from ctypes import wintypes
 
 STATE_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "AntigravityMechrevoRGB")
@@ -20,6 +21,40 @@ STATE_FILE = os.path.join(STATE_DIR, "state.json")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DAEMON_SCRIPT = os.path.join(SCRIPT_DIR, "rgb_daemon.py")
 MUTEX_NAME = "Local\\AntigravityMechrevoRGBDaemonMutex"
+
+
+def sync_conversation_titles(convs):
+    """Best-effort sync of all conversation titles via official ConversationService/ListConversations."""
+    addr = os.environ.get("ANTIGRAVITY_LS_ADDRESS")
+    token = os.environ.get("ANTIGRAVITY_CSRF_TOKEN")
+    if not addr or not token:
+        return
+    try:
+        url = f"http://{addr}/product.v1.ConversationService/ListConversations"
+        req = urllib.request.Request(
+            url,
+            data=b'{"pageSize": 50, "includeArchived": false}',
+            headers={
+                "Content-Type": "application/json",
+                "Connect-Protocol-Version": "1",
+                "x-antigravity-csrf-token": token,
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=0.6) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        for item in data.get("conversations", []):
+            cid = item.get("id") or item.get("conversationId")
+            title = (
+                item.get("title")
+                or (item.get("state") or {}).get("summary")
+                or (item.get("metadata") or {}).get("title")
+                or ""
+            ).strip()
+            if cid and title and cid in convs:
+                convs[cid]["windowTitle"] = title
+    except Exception:
+        pass
 
 
 def get_antigravity_window_title():
@@ -178,6 +213,10 @@ def main():
         win_title = get_antigravity_window_title()
         if win_title and win_title.lower() not in ("antigravity", "new conversation"):
             conv["windowTitle"] = win_title
+
+    # Also backfill titles for any existing/older conversations (e.g. ones already running with timers)
+    if any(not c.get("windowTitle") for c in convs.values()):
+        sync_conversation_titles(convs)
 
     if user_input:
         conv["lastUserInput"] = user_input
