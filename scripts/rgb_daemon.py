@@ -157,8 +157,8 @@ SCENES = {
         "bar": (0x02, 145, 0, 255, 80, 3),
     },
     "done": {
-        "word": "DONE",
-        "color": (0, 245, 190),
+        "word": "GEMINI",
+        "color": (0, 235, 255),
         "bar": (0x02, 145, 0, 255, 85, 2),
     },
 }
@@ -262,43 +262,12 @@ def load_state():
 
 
 def get_focused_conv(state, now_wall):
-    """
-    Pick the conversation to display:
-      1. Prefer `focusedConversationId` if it is actively running or has an active timer.
-      2. If the focused conversation is idle (`done` with no active timer), fall back to
-         another conversation that is actively running or has the soonest active timer
-         (so clicking over to a running/waiting conversation in the sidebar shows its status!).
-      3. Otherwise show the focused conversation's idle (`done`) state.
-    """
+    """Strictly follow only the currently focused conversation; background conversations never steal lighting."""
     convs = state.get("conversations")
     if isinstance(convs, dict) and convs:
         fid = state.get("focusedConversationId")
         if fid and fid in convs:
-            fc = convs[fid]
-            fc_active_timers = [t for t in fc.get("timers", []) if float(t.get("fire_at", 0)) > now_wall]
-            fc_busy = (fc.get("scene", "done") != "done") or bool(fc_active_timers)
-            if fc_busy:
-                return fid, fc
-
-            # Focused conversation is completely idle -> check if any other conversation is running or waiting on a timer
-            best_other = None
-            best_score = None
-            for cid, cdata in convs.items():
-                if cid == fid:
-                    continue
-                ctimers = [t for t in cdata.get("timers", []) if float(t.get("fire_at", 0)) > now_wall]
-                is_running = cdata.get("scene", "done") != "done"
-                if is_running or ctimers:
-                    # Prefer actively running (tier 0) over waiting timer (tier 1), then most recent / soonest
-                    soonest = min((float(t["fire_at"]) for t in ctimers), default=float("inf"))
-                    score = (0 if is_running else 1, soonest, -float(cdata.get("updated_at", 0)))
-                    if best_score is None or score < best_score:
-                        best_score = score
-                        best_other = (cid, cdata)
-            if best_other is not None:
-                return best_other
-            return fid, fc
-
+            return fid, convs[fid]
         latest_id = max(convs.keys(), key=lambda k: float(convs[k].get("updated_at", 0)))
         return latest_id, convs[latest_id]
     return "default", {"scene": state.get("scene", "done"), "timers": state.get("timers", [])}
