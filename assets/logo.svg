@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#120726"/>
+      <stop offset="100%" stop-color="#090314"/>
+    </linearGradient>
+    <linearGradient id="prism" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d200ff"/>
+      <stop offset="50%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#00ebff"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00ebff"/>
+      <stop offset="55%" stop-color="#a500ff"/>
+      <stop offset="100%" stop-color="#ff9100"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- Top 20-key timer bar motif -->
+  <rect x="20" y="20" width="88" height="8" rx="4" fill="#1e0d3a"/>
+  <rect x="20" y="20" width="64" height="8" rx="4" fill="url(#bar)"/>
+  <!-- Obsidian Prism Crystal -->
+  <polygon points="64,38 92,70 64,102 36,70" fill="url(#prism)" opacity="0.92"/>
+  <polygon points="64,38 78,70 64,102 50,70" fill="#ffffff" opacity="0.18"/>
+  <!-- Bottom coast lightbar glow -->
+  <rect x="28" y="109" width="72" height="5" rx="2.5" fill="#9100ff"/>
+</svg>

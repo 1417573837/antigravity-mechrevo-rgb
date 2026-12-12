@@ -1,0 +1,38 @@
+{
+  "antigravity-mechrevo-rgb": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python ./scripts/rgb_hook.py --hook session_start",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python ./scripts/rgb_hook.py --hook thinking",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ./scripts/rgb_hook.py --hook tool",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python ./scripts/rgb_hook.py --hook done",
+        "timeout": 5
+      }
+    ]
+  }
+}

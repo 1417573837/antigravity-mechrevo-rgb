@@ -1,0 +1,9 @@
+{
+  "name": "antigravity-mechrevo-rgb",
+  "description": "Per-key RGB keyboard typing effects, 20-key top-row timer countdown bar, and chassis lightbar status sync for MECHREVO / Tongfang laptops (ITE 8291 & ITE 8233) on Windows.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Preview the RGB timer progress bar on my keyboard",
+    "Customize the RGB typing words or colors for each Antigravity state"
+  ]
+}
